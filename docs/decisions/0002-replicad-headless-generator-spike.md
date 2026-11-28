@@ -1,10 +1,14 @@
 # 0002: Replicad/OpenCascade.js headless generator spike
 
-Status: **Proposed**. Decision owner: Andy, who has not yet accepted or challenged this record. Tracks issue #9. Evidence: [evidence/issue-9](../../evidence/issue-9/README.md).
+Status: **Accepted**. Decision owner: Andy. Accepted after external STEP inspection and the bounded tessellation follow-up recorded on PR #12 and issue #13. Tracks issue #9. Evidence: [evidence/issue-9](../../evidence/issue-9/README.md).
 
 ## Decision
 
-**Keep** Replicad/OpenCascade.js for headless generation in the next slice. No must-have failed, so no second engine was evaluated.
+**Keep** Replicad/OpenCascade.js for headless B-rep and STEP generation in the next slice. The validated STEP is the authoritative interchange artifact. STL or 3MF is a derived fabrication artifact and is accepted according to topology, geometric fidelity and representative slicer behavior—not triangle regularity alone.
+
+A bounded follow-up loaded the exact normalized STEP through native CadQuery/OCP 8.0.1.1 at the same 0.01 mm linear and 0.1 rad angular deflection. It reproduced the direct Replicad STL metrics exactly: 2,084 facets, 66.2836 mm maximum edge, 0.0408° minimum angle and 0.0684° first-percentile minimum angle. The mesh remained watertight, consistently oriented and one body of genus 4, with no degenerate or duplicate facets. This localizes the visually poor planar triangulation to the tested OpenCascade tessellation behavior rather than a defective B-rep or a Replicad-specific conversion. CadQuery is therefore not a reason to switch engines for this slice.
+
+A deterministic 10 mm maximum-edge subdivision was also tested and rejected as a production step: it increased the mesh from 2,084 to 5,776 facets while preserving the inherited sliver angles. A maximum-edge limit is not a useful global gate for exact planar faces.
 
 The spike answers one question: can one engine produce deterministic geometry files from explicit numeric inputs with recorded versions that pass the stated software checks? On the tested setup, yes. “Printable” here means exportable to formats consumed by the checked tools; it does not establish manufacturability.
 
@@ -18,7 +22,7 @@ The spike answers one question: can one engine produce deterministic geometry fi
 | Must-have | Result | Evidence |
 | --- | --- | --- |
 | Repeated runs give byte-identical primary output | **Pass.** Two clean processes match on STL, STEP and manifest. A kernel reused in one process also matches. A second Node release (24.22.2 vs 22.22.0) writes identical STL and STEP bytes, and the manifest differs only in the recorded runtime. | [12](../../evidence/issue-9/12-two-clean-runs.log), [15](../../evidence/issue-9/15-cross-runtime.log) |
-| Export opens in an external tool with correct units | **Automated checks pass; Andy's interactive CAD or slicer check is pending** (see the PR). trimesh and ADMesh read the STL as one closed body at the requested size. A native OpenCascade build reads the STEP as one valid closed solid declaring millimetres. | [14](../../evidence/issue-9/14-external-validation.log) |
+| Export opens in an external tool with correct units | **Pass for the authoritative STEP.** Andy imported it into Onshape, confirmed that it is one usable solid with the expected dimensions and geometry, and accepted STEP as a viable ordering/manufacturing artifact. trimesh and ADMesh read the STL as one closed body at the requested size. A native OpenCascade build reads the STEP as one valid closed solid declaring millimetres. The STL's visible planar slivers are documented below and are not treated as a STEP failure. | [14](../../evidence/issue-9/14-external-validation.log), PR #12 |
 | Packaging, install and runtime cost acceptable | **Pass for headless use.** Numbers below. | [11](../../evidence/issue-9/11-packaging.log), [16](../../evidence/issue-9/16-kernel-reuse.log) |
 | Failures produce a useful diagnostic | **Pass in the tested contract.** Every failure exits non-zero with a stage and code. Validation and guard failures carry per-input issue paths; filesystem/internal failures carry stage-level structured issues where practical. Pre-publication failures write no artifact. Injected staging, write, rename and cleanup failures are covered, with original publication errors preserved. Kernel exceptions are decoded to their OpenCascade type and message. | [10](../../evidence/issue-9/10-kernel-diagnostic.red.log), tool suite |
 | License compatible with the MIT app | **Pass for headless use.** Browser distribution has further obligations; see License. | [License](#license) |
@@ -84,10 +88,15 @@ Engineering assessment, not legal advice: the headless tool uses the LGPL build 
 - The fixture covers one part. Other geometry can fail differently, particularly complex fillets, which preflight does not fully anticipate.
 - Dimensions are exact, but the fillet leaves tangent vertices about 4×10⁻¹⁶ mm from zero. These are reported as they are, and log 06b retains the first run that exposed them. They are numeric noise, not an engineering tolerance.
 - The binary STL analyzer rejects non-finite coordinates and repeated, collinear or near-zero-area triangles. It does not prove absence of self-intersections or complete vertex-manifold correctness.
+- OpenCascade's tested STL tessellator can produce visually poor, high-aspect-ratio triangles on exact planar faces. Linear and angular deflection constrain surface approximation, not triangle shape; a large or thin coplanar triangle has zero deviation from its source plane. The native CadQuery/OCP control reproduced the same metrics. This remains a diagnostic warning, not a blocker for the accepted STEP path. Derived print meshes still require topology, deviation and representative slicer checks.
 - Synthetic fixture separation is a regression check, not a security boundary.
 - Nothing here validates printing, fit, tolerance, strength, material behaviour or manufacturability.
 - License conclusions are engineering observations, not legal advice; obtain legal/advisory review before redistribution and preserve immutable OCCT/build provenance where available.
 
 ## Consequences
 
-Roadmap S5 can build on this engine and manifest shape without a second engine. Before S5, the fabrication guard needs a real fabrication-capable template, real inputs and Andy's part-family decision. Those are separate later work.
+Roadmap S5 can build on this engine and manifest shape without a second engine. The next benchmark should generate a real mounting-plate/bezel coupon as validated STEP rather than spend more time regularizing the synthetic fixture's STL triangles.
+
+The longer-term architecture remains a bounded centaur workflow: a person describes parts and design intent; an LLM produces a constrained, provenance-bearing specification and proposes placement; deterministic CAD code constructs the mounting plate and bezel; ordinary validators check geometry and fabrication constraints; and a person approves the result. The LLM must not emit unconstrained fabrication geometry or bypass measurement, clearance and provenance gates.
+
+Before real fabrication, the guard still needs a fabrication-capable template and measured or datasheet-backed inputs. STL/3MF export and slicer validation remain downstream concerns and do not replace acceptance of the STEP/B-rep.
